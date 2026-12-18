@@ -448,28 +448,6 @@
         "outbound": "proxy"
       },
       {
-        "type": "logical",
-        "mode": "and",
-        "rules": [
-          {
-            "process_name": [
-              "MapleStory.exe",
-              "DwarfAxe.exe",
-              "BlackXchg.aes"
-            ]
-          },
-          {
-            "rule_set": [
-              "custom-nexon-domains",
-              "geosite-nexon"
-            ],
-            "invert": true
-          }
-        ],
-        "action": "route",
-        "outbound": "us-proxy"
-      },
-      {
         "rule_set": [
           "geosite-steam@cn",
           "geosite-category-ntp"
