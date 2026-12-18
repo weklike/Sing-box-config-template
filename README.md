@@ -1,334 +1,114 @@
-# sing-box All-in-One Multi-Protocol Deployment Script
+# sing-box 三平台 TUN 通用模板（脱敏版）
 
-[English](./README.md) | [简体中文](./README_CN.md)
+适用目标：支持 sing-box 1.14 配置格式的内核（含相应版本的 reF1nd 分支）。本套模板根据原配置整理，保留 DNS、FakeIP、DNS evaluate/respond、公共规则集、地区策略组和 Clash 模式，不含任何真实节点或订阅凭据。
 
-This repository has been refactored from a single-purpose installer into a `sing-box` all-in-one deployment and management script, with an interaction style closer to `vless-all-in-one`, while remaining fully based on `sing-box`.
+> **这是配置模板，不是可直接联网的订阅。** 请替换占位节点、配置实际的 API 密钥后再使用。不同客户端的内核版本、构建选项和权限不完全相同；低于 1.14 的核心可能不识别本模板的部分新字段。
 
-Core entry points:
+## 1. 选择文件
 
-- `install-sing-box.sh`
-  Installs, reconfigures, validates, manages users, manages routing, exports client configs, restarts, stops, and uninstalls
-- `config.json`
-  Example server-side `sing-box` configuration in the repository; the real runtime config is generated dynamically at `/etc/sing-box/config.json`
-- `DESIGN.md`
-  Current design notes for the script
+| 文件 | 平台 | 适配重点 |
+|---|---|---|
+| sing-box-windows-template.json | Windows | 自定义 TUN 接口名、strict_route、游戏进程规则、本地日志、Clash Dashboard |
+| sing-box-android-template.json | Android | VpnService 管理接口，移除 Windows 进程名和不支持的 strict_route |
+| sing-box-ios-template.json | iOS（非越狱） | NetworkExtension 管理接口，移除 Windows 进程名和不支持的 strict_route |
 
-## Supported Protocols
+移动端保留原配置的 TUN platform.http_proxy（127.0.0.1:2080），实际支持由客户端决定。Windows 去掉该移动客户端专用设置；TUN 本身无需启用系统代理。三个模板都保留 2080 本地 mixed 入站和 9090 本地 Clash API，移动客户端不自动下载外部仪表盘。
 
-Based on official `sing-box` capabilities and the Debian package, the script currently supports:
+Apple 与 Android 客户端的 TUN 及平台规则差异见官方文档：
+- https://sing-box.sagernet.org/clients/apple/features/
+- https://sing-box.sagernet.org/clients/android/features/
+- https://sing-box.sagernet.org/configuration/inbound/tun/
 
-- `VLESS`
-- `VMess`
-- `Trojan`
-- `Hysteria2`
-- `TUIC`
-- `NaiveProxy`
-- `SOCKS5`
-- `SS2022`
+## 2. 导入真实节点（必须）
 
-Notes:
+在 outbounds 中，模板只保留 proxy、tw-proxy、us-proxy、hk-proxy、jp-proxy、remote、direct 策略组，以及五个占位节点。
 
-- `VLESS` uses `Reality` mode by default, so it can be deployed without certificates
-- If you switch `VLESS` to `tls`, a domain and certificate are required
-- `VMess`, `Trojan`, `Hysteria2`, `TUIC`, and `NaiveProxy` require TLS certificates
-- `SOCKS5` and `SS2022` do not require certificates
-- `NaiveProxy` is a newer capability in `sing-box`; the script requires `sing-box >= 1.13.0`
+每个占位节点使用 RFC 5737 文档保留 IPv4 地址 192.0.2.0/24 中的地址，不能用作真实服务节点。不存在从 proxy 到 direct 的自动降级，避免意外直连。direct 仅用于明确的直连策略。
 
-## Current Capabilities
+### 方法 A：替换占位节点
 
-The script currently provides:
+搜索 `node-us-placeholder` 等标签，把对应的 Shadowsocks 占位对象整体替换成你的真实出站对象；保留原 tag（例如 node-us-placeholder），或同步更新相关地区 selector 的 outbounds/default。
 
-- Interactive menu similar in spirit to `vless-all-in-one`
-- One-shot multi-protocol inbound deployment
-- Persistent multi-user state
-- Protocol-level user add/remove management
-- Server-side routing policy management
-- `sing-box` client config management
-- Non-interactive CLI usage
-- Automatic installation of the official `SagerNet` APT repository and `sing-box`
-- Automatic certificate issuance and installation with `acme.sh`
-- Automatic port allocation, or explicit user-defined ports
-- Reuse of existing credentials and ports across reruns
-- Share link export
-- `sing-box` client `outbounds` snippet export
-- Full `sing-box` client template export
-- Commands: `list-users`, `add-user`, `remove-user`, `regenerate`
-- Commands: `routing-menu`, `client-menu`
-- Commands: `show-info`, `validate`, `status`, `restart`, `stop`, `uninstall`
+示例（不是可用的真实节点）：
 
-## Design Boundaries
-
-To keep the implementation stable and maintainable, this version intentionally does not mirror the entire reference project feature-for-feature.
-
-Current design choices:
-
-- One dedicated listening port per protocol
-- `sing-box` only; no dual-core `Xray + sing-box` stack
-- No panel, subscription center, user quota, or expiry management
-- No heavy in-repo template patching; the script generates config directly
-
-This is deliberate. The goal is to keep the multi-protocol deployment and lifecycle management reliable first.
-
-## Requirements
-
-- OS: `Debian 12`
-- Privileges: `root`
-- Service manager: `systemd`
-- Network access to Debian mirrors, `deb.sagernet.org`, and `get.acme.sh`
-
-## Quick Start
-
-### 1. Interactive Deployment
-
-```bash
-chmod +x install-sing-box.sh
-./install-sing-box.sh
+```json
+{
+  "type": "shadowsocks",
+  "tag": "node-us-placeholder",
+  "server": "YOUR_SERVER_HOST",
+  "server_port": 443,
+  "method": "aes-128-gcm",
+  "password": "YOUR_NODE_PASSWORD"
+}
 ```
 
-Running the script directly opens the interactive menu.
+协议、端口、加密方式、TLS、传输参数均应与真实服务端配置一致，不要机械照抄占位对象。可以按同样方法加入 VLESS、AnyTLS、Hysteria2 等内核支持的节点。
 
-### 2. Deploy All Supported Protocols at Once
+### 方法 B：向策略组添加真实节点
 
-```bash
-./install-sing-box.sh install \
-  --protocols vless,vmess,trojan,hysteria2,tuic,naive,socks5,ss2022 \
-  --domain example.com \
-  --email admin@example.com
+如果新增名为 us-node-01 的真实出站，把 us-proxy 修改为：
+
+```json
+{
+  "type": "selector",
+  "tag": "us-proxy",
+  "outbounds": ["us-node-01"],
+  "default": "us-node-01",
+  "interrupt_exist_connections": true
+}
 ```
 
-### 3. Deploy Only Protocols That Do Not Require Certificates
+当只有一个真实节点时，可让所有地区组共同引用该节点标签，并删除不用的占位节点。不要移除仍被 DNS、route 或 proxy 组引用的策略组。
+
+原配置的 hk-proxy 使用 urltest；模板暂时调整为 selector，避免单个占位节点自动测速。添加多个真实香港节点后可按需求恢复 urltest。原来 reF1nd 的 providers 和订阅专用 DNS 被完整删除，避免泄露订阅及供应商信息；若需使用 providers，请自行增加适配对应分支的订阅配置。
+
+## 3. 修改 API 密钥（必须）
+
+把 `experimental.clash_api.secret` 中的 REPLACE_WITH_RANDOM_API_SECRET 替换为独立随机密钥，仅监听本机 127.0.0.1。不要把控制器暴露到公网。
+
+可以使用 Python 生成密钥：
 
 ```bash
-./install-sing-box.sh install \
-  --protocols vless,socks5,ss2022 \
-  --vless-mode reality
+python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-### 4. Deploy with Explicit Ports
+## 4. 启动注意事项与 DNS 结构
 
-```bash
-./install-sing-box.sh install \
-  --protocols vless,trojan,ss2022 \
-  --domain example.com \
-  --email admin@example.com \
-  --vless-port 24443 \
-  --trojan-port 24444 \
-  --ss2022-port 24445
+原配置的公共 DNS、hosts 预定义、IPv4 优先、AAAA 抑制、广告拦截、FakeIP、evaluate/respond 和缓存策略均保留。节点专用 DNS（airport-*）已删除。
+
+- 国内规则及 Direct 模式主要使用 local DNS。
+- Global 模式 DNS 使用 cloudflare；Google 与 Cloudflare DoH 都保留原来的 us-proxy 固定出站，**应优先配置好 us-proxy**。
+- TUN 的指定规则采用 FakeIP，Global DNS 仍优先于 FakeIP，保持原行为。
+- 公共规则集下载和 Windows 控制面板下载使用 http-proxy（us-proxy），所以首次启动前必须先配置一个可用美国代理组节点，或者将该组暂时指向一个实际可用节点。
+- 首次加载若无法下载规则集，可按实际网络可达性把 route.default_http_client 临时改为 http-direct，下载完成后再调整回 http-proxy；Windows 面板的 external_ui_http_client 可同样调整。不要将所有代理策略组设置为 direct 作为临时解决方式。
+- 原 geoip、geosite 及反广告公共 URL 均保留；个别远程资源不可访问时需要根据日志排查可达性。
+
+## 5. 路由规则的调整
+
+- DNS 53 端口优先劫持，随后 sniff、DNS 协议识别及 QUIC/STUN 拒绝。
+- 保留原 UDP 443、QUIC、STUN 拒绝策略并提前至模式规则之前。**这意味着三个模式下都会拒绝命中的流量**；它可能影响 WebRTC、部分游戏或实时通信。若只需要阻止 QUIC，可将整个组合规则替换为 `{"protocol":"quic","action":"reject"}`，但依赖嗅探成功。
+- 私网直连、NTP 直连、IPv6 和 DoT 拒绝及广告拦截仍处于模式规则之前，Global 并非毫无例外的全量代理。
+- Direct/Global 优先于普通国内、国外、Steam 及业务分流规则。
+- Windows 版修正第一条 Nexon 规则的整体取反问题，改为“指定游戏进程 AND 非 Nexon 域名”，并将其置于模式规则之后。移动端删除该 Windows 专属规则，不假设 Android 游戏包名，也不为非越狱 iOS 添加进程匹配。
+- 原有针对个人内部地址的单独端口拒绝规则已删除，不把个人局域网规则带到通用模板。
+- 保留现有 Steam 直连、YouTube/Google/Gemini 美国代理、Claude/AI/金融/加密货币台湾代理等分流逻辑；其他访问由 proxy 兜底。
+- 日志级别统一设为 info，便于初始配置检查；需要深入排查时调整为 debug。
+
+## 6. 导入和验证
+
+Windows：以管理员权限运行支持该配置的 sing-box 内核，先检查后启动。
+
+```powershell
+sing-box check -c .\sing-box-windows-template.json
+sing-box run -c .\sing-box-windows-template.json
 ```
 
-### 5. Show Current Deployment Info
+Android/iOS：在支持相应 sing-box 配置版本的客户端中新建/导入本地配置，完成节点和 API 密钥替换后，授予 VPN 权限并启动。Android 如需应用分流，另行添加真实 package_name，客户端及安装来源会影响权限支持。本模板未添加包名规则。
 
-```bash
-./install-sing-box.sh show-info
-```
+建议依次验证 Rule 模式的国内直连与国外代理、Global 模式的 proxy 组选择、Direct 模式的非例外流量直连，以及 DNS 解析、Steam 下载、游戏连接。切换模式后关闭旧连接重新测试。
 
-### 6. List Users
+## 7. 脱敏与检查范围
 
-```bash
-./install-sing-box.sh list-users
-```
+真实服务器、原节点用户名/密码/UUID/证书相关参数、订阅/供应商配置、原 API 密钥、供应商专用 DNS 及个人局域网过滤规则均未纳入输出；留下的是公共服务域名和公共规则集地址。占位节点不是用户的真实节点。
 
-List users for a single protocol:
-
-```bash
-./install-sing-box.sh list-users --protocol vmess
-```
-
-### 7. Add a User
-
-```bash
-./install-sing-box.sh add-user --protocol vmess --user-name alice
-```
-
-Example for `SS2022`:
-
-```bash
-./install-sing-box.sh add-user --protocol ss2022 --user-name bob
-```
-
-### 8. Remove a User
-
-```bash
-./install-sing-box.sh remove-user --protocol socks5 --user-name socks-123abc
-```
-
-Notes:
-
-- The script does not allow removing the last remaining user of a protocol
-- `add-user` and `remove-user` automatically rebuild the config and restart `sing-box`
-
-### 9. Regenerate Runtime Config from Saved State
-
-```bash
-./install-sing-box.sh regenerate
-```
-
-### 10. Validate the Runtime Config
-
-```bash
-./install-sing-box.sh validate
-```
-
-### 11. Routing Policy Management
-
-```bash
-./install-sing-box.sh routing-menu
-```
-
-Current server-side routing toggles:
-
-- `BT/PT blocking`
-- `CN direct restriction / block-cn policy`
-- `Ads blocking`
-
-The exported client templates also include a richer outbound strategy layer by default:
-
-- `urltest` group: `auto`
-- `selector` group: `select`
-- Default CN-direct client rules:
-  - `geosite-geolocation-cn -> direct`
-  - `geoip-cn -> direct`
-
-Notes:
-
-- You mentioned `geosite-location-cn`; in the official `sing-box` rule-set naming, the correct tag is `geosite-geolocation-cn`
-- Client templates default to `route.final = select`
-- `select` puts `auto` first by default, so the preferred default behavior is automatic testing
-
-### 12. Client Config Management
-
-```bash
-./install-sing-box.sh client-menu
-```
-
-Current client menu operations:
-
-- Show current client information
-- Rebuild all client files
-- Show client `outbounds` snippet
-- Show full client template (`mixed`)
-- Show `TUN` client template
-
-### 13. Show Service Status
-
-```bash
-./install-sing-box.sh status
-```
-
-### 14. Restart the Service
-
-```bash
-./install-sing-box.sh restart
-```
-
-### 15. Stop the Service
-
-```bash
-./install-sing-box.sh stop
-```
-
-### 16. Uninstall
-
-```bash
-./install-sing-box.sh uninstall
-```
-
-## Common Parameters
-
-- `--protocols`
-  Comma-separated protocol list:
-  `vless,vmess,trojan,hysteria2,tuic,naive,socks5,ss2022`
-- `--vless-mode reality|tls`
-- `--domain`
-- `--email`
-- `--share-host`
-- `--cert-mode acme|self-signed`
-- `--acme-mode auto|standalone|alpn`
-- `--naive-network tcp|udp`
-- `--ss2022-method 2022-blake3-aes-128-gcm|2022-blake3-aes-256-gcm|2022-blake3-chacha20-poly1305`
-- `--tuic-cc cubic|new_reno|bbr`
-- `--rotate-secrets`
-- `--protocol`
-- `--user-name`
-- `--user-uuid`
-- `--user-password`
-- `--target-config`
-
-For the complete option list:
-
-```bash
-./install-sing-box.sh --help
-```
-
-## Output Files
-
-Runtime server-side files are stored under `/etc/sing-box`:
-
-- `/etc/sing-box/config.json`
-  Active server runtime configuration
-- `/etc/sing-box/rule-set/`
-  Local rule-sets used when routing policies are enabled
-- `/etc/sing-box/ssl/fullchain.pem`
-- `/etc/sing-box/ssl/key.pem`
-
-Script state and exported client artifacts are stored under `/var/lib/sing-box-script`:
-
-- `/var/lib/sing-box-script/install-state.json`
-  Persistent state file containing protocols, users, ports, credentials, and routing settings
-- `/var/lib/sing-box-script/share-links.txt`
-  Share links
-- `/var/lib/sing-box-script/client-config.json`
-  `sing-box` client `outbounds` snippet
-- `/var/lib/sing-box-script/client-full.json`
-  Full `sing-box` client template with `selector/urltest` and default `CN -> direct` rules
-- `/var/lib/sing-box-script/client-tun.json`
-  `TUN` client template with `selector/urltest` and default `CN -> direct` rules
-- `/var/lib/sing-box-script/deployment-summary.txt`
-  Human-readable deployment summary
-- `/var/lib/sing-box-script/acme-issue.log`
-  ACME or OpenSSL certificate generation log
-
-## Certificate Modes
-
-The script now supports two certificate modes for TLS-enabled protocols:
-
-- `acme`
-  Uses `acme.sh` to request a public certificate
-- `self-signed`
-  Uses `openssl` to generate a self-signed certificate
-
-Notes:
-
-- `acme` requires a valid domain and email
-- `self-signed` does not require ACME and can fall back to the share host or detected public IPv4 as the certificate identity
-- In `self-signed` mode, exported `sing-box` client templates automatically set `tls.insecure = true` for TLS-based outbounds
-
-## Certificate Requirements by Protocol
-
-The following cases require `--domain` and `--email`:
-
-- `VMess` with `--cert-mode acme`
-- `Trojan` with `--cert-mode acme`
-- `Hysteria2` with `--cert-mode acme`
-- `TUIC` with `--cert-mode acme`
-- `NaiveProxy` with `--cert-mode acme`
-- `VLESS` with `--vless-mode tls --cert-mode acme`
-
-The following cases do not require certificates:
-
-- `VLESS` with default `reality`
-- `SOCKS5`
-- `SS2022`
-
-## Notes
-
-- The repository `config.json` is only an example and is not deployed directly
-- Re-running the script reuses existing UUIDs, passwords, Reality keys, user lists, and ports by default
-- Use `--rotate-secrets` if you want to regenerate them
-- `NaiveProxy` share URIs can vary across clients; the script exports both a `sing-box` snippet and fuller client templates
-- The current routing menu intentionally focuses on the most stable baseline: `BT/PT blocking`, `block-cn`, and `ads blocking`
-- For self-signed certificates, prefer using the exported `sing-box` client templates instead of relying only on share URIs
-
-## License
-
-This project is licensed under the [MIT License](./LICENSE).
+交付前通过了严格 JSON 解析、路由规则集引用、selector/outbound/DNS 标签引用、平台字段差异及旧节点/订阅凭据信息的检查。当前环境未安装可运行的对应内核，也未进行真实设备连接或网络性能测试；实际导入时仍须使用客户端的配置检查功能。

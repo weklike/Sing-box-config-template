@@ -1,0 +1,692 @@
+{
+  "$schema": "https://sing-box.sagernet.org/schema.json",
+  "log": {
+    "level": "info",
+    "timestamp": true
+  },
+  "dns": {
+    "servers": [
+      {
+        "type": "hosts",
+        "tag": "hosts_dns",
+        "predefined": {
+          "dns.google": [
+            "8.8.8.8",
+            "8.8.4.4",
+            "2001:4860:4860::8888",
+            "2001:4860:4860::8844"
+          ],
+          "dns.alidns.com": [
+            "223.5.5.5",
+            "223.6.6.6",
+            "2400:3200::1",
+            "2400:3200:baba::1"
+          ],
+          "one.one.one.one": [
+            "1.1.1.1",
+            "1.0.0.1",
+            "2606:4700:4700::1111",
+            "2606:4700:4700::1001"
+          ],
+          "cloudflare-dns.com": [
+            "104.16.249.249",
+            "104.16.248.249",
+            "2606:4700::6810:f8f9",
+            "2606:4700::6810:f9f9"
+          ],
+          "dns.cloudflare.com": [
+            "162.159.61.8",
+            "172.64.41.8",
+            "2a06:98c1:52::8",
+            "2803:f800:53::8"
+          ]
+        }
+      },
+      {
+        "type": "local",
+        "tag": "local"
+      },
+      {
+        "type": "https",
+        "tag": "local_ali",
+        "domain_resolver": "hosts_dns",
+        "server": "dns.alidns.com"
+      },
+      {
+        "type": "https",
+        "tag": "google",
+        "detour": "us-proxy",
+        "domain_resolver": "hosts_dns",
+        "server": "dns.google"
+      },
+      {
+        "type": "https",
+        "tag": "cloudflare",
+        "detour": "us-proxy",
+        "domain_resolver": "hosts_dns",
+        "server": "cloudflare-dns.com"
+      },
+      {
+        "type": "fakeip",
+        "tag": "fakeip",
+        "inet4_range": "198.18.0.0/15"
+      }
+    ],
+    "rules": [
+      {
+        "rule_set": "anti-ad-sing-box",
+        "action": "predefined",
+        "rcode": "NXDOMAIN"
+      },
+      {
+        "query_type": "AAAA",
+        "action": "predefined",
+        "rcode": "NOERROR"
+      },
+      {
+        "preferred_by": "hosts_dns",
+        "server": "hosts_dns"
+      },
+      {
+        "rule_set": "geosite-category-ntp",
+        "server": "local"
+      },
+      {
+        "clash_mode": "Direct",
+        "server": "local"
+      },
+      {
+        "clash_mode": "Global",
+        "server": "cloudflare"
+      },
+      {
+        "rule_set": [
+          "custom-nexon-domains",
+          "geosite-nexon"
+        ],
+        "server": "cloudflare"
+      },
+      {
+        "rule_set": "geosite-steam@cn",
+        "server": "local"
+      },
+      {
+        "domain_suffix": [
+          "steamcontent.com",
+          "steamusercontent.com",
+          "steamchina.com",
+          "cm.steampowered.com",
+          "steamserver.net"
+        ],
+        "domain": [
+          "steamcdn-a.akamaihd.net",
+          "steampipe.akamaized.net",
+          "steampipe-kr.akamaized.net",
+          "steampipe-partner.akamaized.net"
+        ],
+        "server": "local"
+      },
+      {
+        "inbound": "tun-in",
+        "query_type": "A",
+        "rule_set": [
+          "geosite-youtube",
+          "geosite-twitch",
+          "custom-nexon-domains",
+          "custom-claude-domains",
+          "geosite-anthropic",
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-category-anticensorship",
+          "geosite-category-cryptocurrency",
+          "geosite-category-finance",
+          "geosite-category-ai-chat-!cn",
+          "geosite-bahamut",
+          "geosite-spotify"
+        ],
+        "server": "fakeip"
+      },
+      {
+        "rule_set": [
+          "geosite-youtube",
+          "geosite-twitch",
+          "custom-nexon-domains",
+          "custom-claude-domains",
+          "geosite-anthropic",
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-category-anticensorship",
+          "geosite-category-cryptocurrency",
+          "geosite-category-finance",
+          "geosite-category-ai-chat-!cn",
+          "geosite-bahamut",
+          "geosite-spotify"
+        ],
+        "server": "google"
+      },
+      {
+        "rule_set": [
+          "geosite-geolocation-cn",
+          "geosite-cn",
+          "geosite-category-ai-cn"
+        ],
+        "server": "local"
+      },
+      {
+        "inbound": "tun-in",
+        "query_type": "A",
+        "rule_set": "geosite-geolocation-!cn",
+        "server": "fakeip"
+      },
+      {
+        "rule_set": "geosite-geolocation-!cn",
+        "server": "google"
+      },
+      {
+        "action": "evaluate",
+        "server": "cloudflare",
+        "timeout": "4s"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "match_response": true,
+            "response_rcode": "NOERROR"
+          },
+          {
+            "match_response": true,
+            "response_rcode": "NXDOMAIN"
+          }
+        ],
+        "invert": true,
+        "action": "evaluate",
+        "server": "google",
+        "timeout": "4s"
+      },
+      {
+        "query_type": "A",
+        "rule_set": "geoip-cn",
+        "match_response": true,
+        "response_rcode": "NOERROR",
+        "action": "evaluate",
+        "server": "local",
+        "tag": "cn-answer",
+        "timeout": "2s",
+        "disable_optimistic_cache": true
+      },
+      {
+        "query_type": "A",
+        "rule_set": "geoip-cn",
+        "match_response": "cn-answer",
+        "response_rcode": "NOERROR",
+        "action": "respond"
+      },
+      {
+        "match_response": true,
+        "action": "respond"
+      },
+      {
+        "action": "predefined",
+        "rcode": "SERVFAIL"
+      }
+    ],
+    "final": "cloudflare",
+    "reverse_mapping": true,
+    "strategy": "ipv4_only",
+    "timeout": "5s",
+    "cache_capacity": 4096,
+    "optimistic": {
+      "enabled": true,
+      "timeout": "2m0s"
+    }
+  },
+  "http_clients": [
+    {
+      "tag": "http-proxy",
+      "version": 2,
+      "detour": "us-proxy"
+    },
+    {
+      "tag": "http-direct",
+      "version": 2,
+      "detour": "direct"
+    }
+  ],
+  "inbounds": [
+    {
+      "type": "tun",
+      "tag": "tun-in",
+      "mtu": 1500,
+      "address": [
+        "172.31.255.1/30",
+        "fdfe:dcba:9876::1/126"
+      ],
+      "dns_mode": "hijack",
+      "auto_route": true,
+      "platform": {
+        "http_proxy": {
+          "enabled": true,
+          "server": "127.0.0.1",
+          "server_port": 2080
+        }
+      }
+    },
+    {
+      "type": "mixed",
+      "tag": "mixed-in",
+      "listen": "127.0.0.1",
+      "listen_port": 2080
+    }
+  ],
+  "outbounds": [
+    {
+      "type": "selector",
+      "tag": "proxy",
+      "outbounds": [
+        "tw-proxy",
+        "us-proxy",
+        "hk-proxy",
+        "jp-proxy",
+        "remote"
+      ],
+      "default": "tw-proxy",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "selector",
+      "tag": "tw-proxy",
+      "outbounds": [
+        "node-tw-placeholder"
+      ],
+      "default": "node-tw-placeholder",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "selector",
+      "tag": "us-proxy",
+      "outbounds": [
+        "node-us-placeholder"
+      ],
+      "default": "node-us-placeholder",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "selector",
+      "tag": "hk-proxy",
+      "outbounds": [
+        "node-hk-placeholder"
+      ],
+      "default": "node-hk-placeholder",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "selector",
+      "tag": "jp-proxy",
+      "outbounds": [
+        "node-jp-placeholder"
+      ],
+      "default": "node-jp-placeholder",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "selector",
+      "tag": "remote",
+      "outbounds": [
+        "node-remote-placeholder"
+      ],
+      "default": "node-remote-placeholder",
+      "interrupt_exist_connections": true
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "node-tw-placeholder",
+      "server": "192.0.2.10",
+      "server_port": 443,
+      "method": "aes-128-gcm",
+      "password": "REPLACE_WITH_NODE_PASSWORD"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "node-us-placeholder",
+      "server": "192.0.2.11",
+      "server_port": 443,
+      "method": "aes-128-gcm",
+      "password": "REPLACE_WITH_NODE_PASSWORD"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "node-hk-placeholder",
+      "server": "192.0.2.12",
+      "server_port": 443,
+      "method": "aes-128-gcm",
+      "password": "REPLACE_WITH_NODE_PASSWORD"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "node-jp-placeholder",
+      "server": "192.0.2.13",
+      "server_port": 443,
+      "method": "aes-128-gcm",
+      "password": "REPLACE_WITH_NODE_PASSWORD"
+    },
+    {
+      "type": "shadowsocks",
+      "tag": "node-remote-placeholder",
+      "server": "192.0.2.14",
+      "server_port": 443,
+      "method": "aes-128-gcm",
+      "password": "REPLACE_WITH_NODE_PASSWORD"
+    },
+    {
+      "type": "direct",
+      "tag": "direct"
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "port": 53,
+        "action": "hijack-dns"
+      },
+      {
+        "inbound": [
+          "tun-in",
+          "mixed-in"
+        ],
+        "action": "sniff"
+      },
+      {
+        "protocol": "dns",
+        "action": "hijack-dns"
+      },
+      {
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+          {
+            "network": "udp",
+            "port": 443
+          },
+          {
+            "protocol": [
+              "stun",
+              "quic"
+            ]
+          }
+        ],
+        "action": "reject"
+      },
+      {
+        "ip_version": 6,
+        "action": "reject"
+      },
+      {
+        "port": 853,
+        "action": "reject"
+      },
+      {
+        "ip_is_private": true,
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "network": "udp",
+        "port": 123,
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "rule_set": "anti-ad-sing-box",
+        "action": "reject"
+      },
+      {
+        "clash_mode": "Direct",
+        "action": "route",
+        "outbound": "direct"
+      },
+      {
+        "clash_mode": "Global",
+        "action": "route",
+        "outbound": "proxy"
+      },
+      {
+        "rule_set": [
+          "geosite-steam@cn",
+          "geosite-category-ntp"
+        ],
+        "outbound": "direct",
+        "action": "route"
+      },
+      {
+        "domain_suffix": [
+          "steamcontent.com",
+          "steamusercontent.com",
+          "steamchina.com",
+          "cm.steampowered.com",
+          "steamserver.net"
+        ],
+        "domain": [
+          "steamcdn-a.akamaihd.net",
+          "steampipe.akamaized.net",
+          "steampipe-kr.akamaized.net",
+          "steampipe-partner.akamaized.net"
+        ],
+        "outbound": "direct",
+        "action": "route"
+      },
+      {
+        "ip_cidr": [
+          "45.121.184.0/24",
+          "103.10.124.0/23",
+          "103.28.54.0/24",
+          "146.66.152.0/24",
+          "146.66.155.0/24",
+          "155.133.224.0/22",
+          "155.133.228.0/23",
+          "155.133.230.0/24",
+          "155.133.236.0/22",
+          "155.133.240.0/23",
+          "155.133.244.0/24",
+          "155.133.246.0/24",
+          "155.133.248.0/22",
+          "155.133.252.0/24",
+          "155.133.254.0/23",
+          "162.254.192.0/21",
+          "185.25.182.0/23",
+          "192.69.96.0/22",
+          "205.196.6.0/24",
+          "208.64.200.0/22",
+          "208.78.164.0/22"
+        ],
+        "outbound": "direct",
+        "action": "route"
+      },
+      {
+        "rule_set": [
+          "geosite-youtube",
+          "geosite-twitch"
+        ],
+        "outbound": "us-proxy",
+        "action": "route"
+      },
+      {
+        "rule_set": [
+          "custom-claude-domains",
+          "geosite-anthropic"
+        ],
+        "outbound": "tw-proxy",
+        "action": "route"
+      },
+      {
+        "ip_cidr": "160.79.104.0/21",
+        "outbound": "tw-proxy",
+        "action": "route"
+      },
+      {
+        "rule_set": [
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-category-anticensorship"
+        ],
+        "outbound": "us-proxy",
+        "action": "route"
+      },
+      {
+        "rule_set": [
+          "geosite-category-cryptocurrency",
+          "geosite-category-finance",
+          "geosite-category-ai-chat-!cn",
+          "geosite-bahamut"
+        ],
+        "outbound": "tw-proxy",
+        "action": "route"
+      },
+      {
+        "rule_set": "geosite-spotify",
+        "outbound": "us-proxy",
+        "action": "route"
+      },
+      {
+        "rule_set": [
+          "geosite-geolocation-cn",
+          "geosite-cn",
+          "geosite-category-ai-cn"
+        ],
+        "outbound": "direct",
+        "action": "route"
+      },
+      {
+        "type": "logical",
+        "mode": "and",
+        "rules": [
+          {
+            "inbound": "mixed-in"
+          },
+          {
+            "rule_set": "geosite-geolocation-!cn",
+            "invert": true
+          }
+        ],
+        "action": "resolve"
+      },
+      {
+        "type": "logical",
+        "mode": "and",
+        "rules": [
+          {
+            "rule_set": "geoip-cn"
+          },
+          {
+            "rule_set": "geosite-geolocation-!cn",
+            "invert": true
+          }
+        ],
+        "outbound": "direct",
+        "action": "route"
+      }
+    ],
+    "rule_set": [
+      {
+        "tag": "custom-nexon-domains",
+        "rules": [
+          {
+            "domain_suffix": [
+              "nexon.com",
+              "nexon.io",
+              "nexon.net"
+            ]
+          }
+        ],
+        "type": "inline"
+      },
+      {
+        "tag": "custom-claude-domains",
+        "rules": [
+          {
+            "domain": [
+              "servd-anthropic-website.b-cdn.net",
+              "anthropic.com.cdn.cloudflare.net",
+              "anthropic.auth0.com",
+              "anthropic-com.ghost.io",
+              "browser-intake-us5-datadoghq.com",
+              "cdn.usefathom.com"
+            ],
+            "domain_suffix": [
+              "anthropic.com",
+              "claude.ai",
+              "claude.com",
+              "clau.de",
+              "claudemcpclient.com",
+              "claudemcpcontent.com",
+              "claudeusercontent.com",
+              "sentry.io",
+              "statsigapi.net",
+              "intercom.io",
+              "intercomcdn.com"
+            ]
+          }
+        ],
+        "type": "inline"
+      },
+      {
+        "type": "remote",
+        "tag": [
+          "geosite-youtube",
+          "geosite-twitch",
+          "geosite-anthropic",
+          "geosite-category-ntp",
+          "geosite-google",
+          "geosite-google-gemini",
+          "geosite-category-anticensorship",
+          "geosite-category-cryptocurrency",
+          "geosite-category-finance",
+          "geosite-category-ai-chat-!cn",
+          "geosite-bahamut",
+          "geosite-spotify",
+          "geosite-geolocation-cn",
+          "geosite-cn",
+          "geosite-category-ai-cn",
+          "geosite-geolocation-!cn",
+          "geosite-steam@cn",
+          "geosite-nexon"
+        ],
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/{tag}.srs"
+      },
+      {
+        "type": "remote",
+        "tag": "geoip-cn",
+        "url": "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs"
+      },
+      {
+        "type": "remote",
+        "tag": "anti-ad-sing-box",
+        "url": "https://anti-ad.net/anti-ad-sing-box.srs"
+      }
+    ],
+    "final": "proxy",
+    "auto_detect_interface": true,
+    "default_domain_resolver": {
+      "server": "local",
+      "strategy": "ipv4_only"
+    },
+    "default_http_client": "http-proxy"
+  },
+  "experimental": {
+    "cache_file": {
+      "enabled": true,
+      "path": "cache-tun-ios.db",
+      "store_fakeip": true,
+      "store_dns": true
+    },
+    "clash_api": {
+      "external_controller": "127.0.0.1:9090",
+      "secret": "REPLACE_WITH_RANDOM_API_SECRET",
+      "default_mode": "Rule",
+      "access_control_allow_origin": [
+        "http://127.0.0.1:9090"
+      ]
+    }
+  }
+}
