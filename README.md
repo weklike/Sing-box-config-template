@@ -1,4 +1,4 @@
-# sing-box 三平台 TUN 通用模板（脱敏版）
+# sing-box 三平台 TUN 通用模板
 
 适用目标：支持 sing-box 1.14 配置格式的内核（含相应版本的 reF1nd 分支）。本套模板根据原配置整理，保留 DNS、FakeIP、DNS evaluate/respond、公共规则集、地区策略组和 Clash 模式，不含任何真实节点或订阅凭据。
 
